@@ -1,5 +1,5 @@
 const FilterType = {
-  ExtensionId: 7,
+  Fullname: 7,
   Target: 8,
   Text: 10,
   Platform: 23,
@@ -25,12 +25,12 @@ const SortBy = {
 type SortBy = (typeof SortBy)[keyof typeof SortBy];
 
 const Flag = {
-  ShowLatestVersion: 1 << 9,
-  ShowStatistics: 1 << 8,
-  ShowExtensionInstallationTargets: 1 << 6,
-  ShowVersionProperties: 1 << 4,
-  ShowExtensionCategoryAndTags: 1 << 2,
-  ShowVersionHistoryDetails: 1 << 1,
+  ShowLatestVersion: 512,
+  ShowStatistics: 256,
+  ShowExtensionInstallationTargets: 64,
+  ShowVersionProperties: 16,
+  ShowExtensionCategoryAndTags: 4,
+  ShowVersionHistoryDetails: 2,
   ShowVersionHistory: 1,
 } as const;
 type Flag = (typeof Flag)[keyof typeof Flag];
@@ -149,7 +149,14 @@ interface VersionRow {
   isPreRelease: boolean;
 }
 
-import { proxy, hook, XhrRequestConfig } from 'ajax-hook';
+interface TableInfo {
+  publisherName: string;
+  extensionName: string;
+}
+
+type TableCache = TableInfo & { rows: VersionRow[] };
+
+import { hook } from 'ajax-hook';
 import dayjs from 'dayjs/esm'
 import utc from 'dayjs/esm/plugin/utc'
 import timezone from 'dayjs/esm/plugin/timezone'
@@ -201,78 +208,56 @@ GM_addStyle(`
 }
 `)
 
-var __table: HTMLTableElement | null = null;
-var __span: HTMLSpanElement | null = null;
-var __pageLoaded = document.readyState === 'complete';
-var __loading = false;
-var __loadingQueued = false;
-var __pageLoadCallbacks: (() => void)[] = [];
-var __extInfo: ExtensionInfo | null = null;
-var __rows: VersionRow[] = [];
-var __currentPage = 1;
-var __pagination: HTMLDivElement | null = null;
-var __prevButton: HTMLButtonElement | null = null;
-var __nextButton: HTMLButtonElement | null = null;
-var __pageInfo: HTMLSpanElement | null = null;
-var __filters: HTMLDivElement | null = null;
-var __platformSelect: HTMLSelectElement | null = null;
-var __codeEngineSelect: HTMLSelectElement | null = null;
-var __releaseSelect: HTMLSelectElement | null = null;
-var __platformFilter = '';
-var __codeEngineFilter = '';
-var __releaseFilter = '';
+let __isSendRequest = false;
+let __tableInfo: TableInfo | null = null;
+let __rows: VersionRow[] = [];
+let __currentPage = 1;
+let __pagination: HTMLDivElement | null = null;
+let __prevButton: HTMLButtonElement | null = null;
+let __nextButton: HTMLButtonElement | null = null;
+let __pageInfo: HTMLSpanElement | null = null;
+let __filters: HTMLDivElement | null = null;
+let __platformSelect: HTMLSelectElement | null = null;
+let __codeEngineSelect: HTMLSelectElement | null = null;
+let __releaseSelect: HTMLSelectElement | null = null;
+let __platformFilter = '';
+let __codeEngineFilter = '';
+let __releaseFilter = '';
 const PAGE_SIZE = 10;
 const FILTER_ALL = '';
 const CODE_ENGINE_EMPTY = '__empty__';
 const RELEASE_FILTER_RELEASE = 'release';
 const RELEASE_FILTER_PRE = 'pre';
+const STORAGE_KEY_ROWS = 'vsix-version-history-table-rows';
+const STORAGE_KEY_PUBLISHER_NAME = 'vsix-version-history-table-publisher-name';
+const STORAGE_KEY_EXTENSION_NAME = 'vsix-version-history-table-extension-name';
 const win = unsafeWindow ?? window;
 
-function init() {
-  const div = document.querySelector<HTMLDivElement>("div.version-history-top-container");
-  __span = document.createElement("span");
-  __span.className = 'element-hide';
-  __span.innerText = 'Loading';
-  __table = document.querySelector("table.version-history-table");
-  div?.appendChild(__span);
+function debounce<T extends (...args: any[]) => void>(fn: T, delay = 300) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return (...args: Parameters<T>) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn(...args), delay);
+  };
 }
 
-function onPageLoaded(callback: () => void) {
-  if (__pageLoaded) {
-    callback();
-  } else {
-    __pageLoadCallbacks.push(callback);
-  }
+// function throttle<T extends (...args: any[]) => void>(fn: T, interval = 300) {
+//   let last = 0;
+//   return (...args: Parameters<T>) => {
+//     const now = Date.now();
+//     if (now - last >= interval) {
+//       last = now;
+//       fn(...args);
+//     }
+//   };
+// }
+
+function findTable() {
+  return document.querySelector<HTMLTableElement>("table.version-history-table");
 }
 
-function flushPageLoadCallbacks() {
-  while (__pageLoadCallbacks.length > 0) {
-    __pageLoadCallbacks.shift()!();
-  }
-}
-
-function applyLoading() {
-  __span?.classList.toggle('element-hide', !__loading);
-  __table?.classList.toggle('element-hide', __loading);
-}
-
-function toggleLoading(show: boolean) {
-  __loading = show;
-  if (__pageLoaded) {
-    applyLoading();
-    return;
-  }
-  if (!__loadingQueued) {
-    __loadingQueued = true;
-    onPageLoaded(() => {
-      __loadingQueued = false;
-      applyLoading();
-    });
-  }
-}
-
-function isMonitorItem(config: XhrRequestConfig): boolean {
-  return config.method === 'POST' && config.url === '/_apis/public/gallery/extensionquery';
+function isMonitorItem(args: string[]): boolean {
+  return args[0] === 'POST' && args[1] === '/_apis/public/gallery/extensionquery';
 }
 
 function getCodeEngine(p: NonNullable<ExtensionInfo["versions"]>[number]["properties"]): string {
@@ -314,16 +299,27 @@ function createTr() {
   return tr_new;
 }
 
+function createTd() {
+  const td = document.createElement("td");
+  td.className = 'version-history-container-column';
+  return td;
+}
+
 function createTdText(text: string) {
-  const td_new = document.createElement("td");
-  td_new.className = 'version-history-container-column';
+  const td_new = createTd();
   td_new.innerText = text;
   return td_new;
 }
 
+function createDownloadLink(url: string) {
+  const a = document.createElement("a");
+  a.href = url;
+  a.innerText = 'Download';
+  return a;
+}
+
 function createTdLink(text: string[], url: string) {
-  const td_new = document.createElement("td");
-  td_new.className = 'version-history-container-column';
+  const td_new = createTd();
   if (text.length > 0) {
     text.forEach((t, index) => {
       if (index > 0) {
@@ -331,24 +327,16 @@ function createTdLink(text: string[], url: string) {
         span.innerText = ", ";
         td_new.appendChild(span);
       }
-
-      const a = document.createElement("a");
-      a.href = `${url}?targetPlatform=${t}`;
-      a.innerText = 'Download';
-      td_new.appendChild(a);
+      td_new.appendChild(createDownloadLink(`${url}?targetPlatform=${t}`));
     });
   } else {
-    const a = document.createElement("a");
-    a.href = url;
-    a.innerText = 'Download';
-    td_new.appendChild(a);
+    td_new.appendChild(createDownloadLink(url));
   }
   return td_new;
 }
 
 function createTdLinkDropdown(platforms: string[], url: string) {
-  const td_new = document.createElement("td");
-  td_new.className = 'version-history-container-column';
+  const td_new = createTd();
   if (platforms.length > 0) {
     const select = document.createElement("select");
     addSelectOption(select, '', 'Download');
@@ -363,10 +351,7 @@ function createTdLinkDropdown(platforms: string[], url: string) {
     });
     td_new.appendChild(select);
   } else {
-    const a = document.createElement("a");
-    a.href = url;
-    a.innerText = 'Download';
-    td_new.appendChild(a);
+    td_new.appendChild(createDownloadLink(url));
   }
   return td_new;
 }
@@ -378,49 +363,50 @@ function addSelectOption(select: HTMLSelectElement, value: string, label: string
   select.appendChild(option);
 }
 
+function createFilterControl(label: string, onChange: (value: string) => void) {
+  const labelEl = document.createElement('label');
+  labelEl.innerText = label;
+  const select = document.createElement('select');
+  select.addEventListener('change', () => {
+    onChange(select.value);
+    __currentPage = 1;
+    renderPage();
+  });
+  labelEl.appendChild(select);
+  return { label: labelEl, select };
+}
+
+function setSelectOptions(select: HTMLSelectElement, options: [string, string][]) {
+  select.innerHTML = '';
+  for (const [value, label] of options) {
+    addSelectOption(select, value, label);
+  }
+}
+
 function ensureFilters() {
-  if (!__table || __filters?.isConnected) {
+  const table = findTable();
+  if (!table || __filters?.isConnected) {
     return;
   }
 
   const container = document.createElement('div');
   container.className = 'version-history-filters';
 
-  const platformLabel = document.createElement('label');
-  platformLabel.innerText = 'Platform: ';
-  const platformSelect = document.createElement('select');
-  __platformSelect = platformSelect;
-  platformSelect.addEventListener('change', () => {
-    __platformFilter = platformSelect.value;
-    __currentPage = 1;
-    renderPage();
+  const platform = createFilterControl('Platform: ', value => {
+    __platformFilter = value;
   });
-  platformLabel.appendChild(platformSelect);
-
-  const engineLabel = document.createElement('label');
-  engineLabel.innerText = 'Code Engine: ';
-  const engineSelect = document.createElement('select');
-  __codeEngineSelect = engineSelect;
-  engineSelect.addEventListener('change', () => {
-    __codeEngineFilter = engineSelect.value;
-    __currentPage = 1;
-    renderPage();
+  const engine = createFilterControl('Code Engine: ', value => {
+    __codeEngineFilter = value;
   });
-  engineLabel.appendChild(engineSelect);
-
-  const releaseLabel = document.createElement('label');
-  releaseLabel.innerText = 'Version Type: ';
-  const releaseSelect = document.createElement('select');
-  __releaseSelect = releaseSelect;
-  releaseSelect.addEventListener('change', () => {
-    __releaseFilter = releaseSelect.value;
-    __currentPage = 1;
-    renderPage();
+  const release = createFilterControl('Version Type: ', value => {
+    __releaseFilter = value;
   });
-  releaseLabel.appendChild(releaseSelect);
+  __platformSelect = platform.select;
+  __codeEngineSelect = engine.select;
+  __releaseSelect = release.select;
 
-  container.append(platformLabel, engineLabel, releaseLabel);
-  __table.insertAdjacentElement('beforebegin', container);
+  container.append(platform.label, engine.label, release.label);
+  table.insertAdjacentElement('beforebegin', container);
   __filters = container;
 }
 
@@ -434,18 +420,6 @@ function populateFilters() {
   __codeEngineFilter = FILTER_ALL;
   __releaseFilter = FILTER_ALL;
 
-  const platformSelect = __platformSelect;
-  const codeEngineSelect = __codeEngineSelect;
-  const releaseSelect = __releaseSelect;
-  platformSelect.innerHTML = '';
-  codeEngineSelect.innerHTML = '';
-  releaseSelect.innerHTML = '';
-  addSelectOption(platformSelect, FILTER_ALL, 'All');
-  addSelectOption(codeEngineSelect, FILTER_ALL, 'All');
-  addSelectOption(releaseSelect, FILTER_ALL, 'All');
-  addSelectOption(releaseSelect, RELEASE_FILTER_RELEASE, 'Release');
-  addSelectOption(releaseSelect, RELEASE_FILTER_PRE, 'Pre-release');
-
   const platforms = new Set<string>();
   const engines = new Set<string>();
   for (const row of __rows) {
@@ -453,14 +427,21 @@ function populateFilters() {
     engines.add(row.codeEngine);
   }
 
-  Array.from(platforms).sort().forEach(p => addSelectOption(platformSelect, p, p));
-  Array.from(engines).sort().reverse().forEach(engine => {
-    if (engine === '') {
-      addSelectOption(codeEngineSelect, CODE_ENGINE_EMPTY, 'Not specified');
-    } else {
-      addSelectOption(codeEngineSelect, engine, engine);
-    }
-  });
+  setSelectOptions(__platformSelect, [
+    [FILTER_ALL, 'All'],
+    ...Array.from(platforms).sort().map((p): [string, string] => [p, p]),
+  ]);
+  setSelectOptions(__codeEngineSelect, [
+    [FILTER_ALL, 'All'],
+    ...Array.from(engines).sort().reverse().map((engine): [string, string] => engine === ''
+      ? [CODE_ENGINE_EMPTY, 'Not specified']
+      : [engine, engine]),
+  ]);
+  setSelectOptions(__releaseSelect, [
+    [FILTER_ALL, 'All'],
+    [RELEASE_FILTER_RELEASE, 'Release'],
+    [RELEASE_FILTER_PRE, 'Pre-release'],
+  ]);
 }
 
 function getFilteredRows(): VersionRow[] {
@@ -489,7 +470,8 @@ function getTotalPages() {
 }
 
 function ensurePagination() {
-  if (!__table || __pagination?.isConnected) {
+  const table = findTable();
+  if (!table || __pagination?.isConnected) {
     return;
   }
 
@@ -498,7 +480,7 @@ function ensurePagination() {
 
   __prevButton = document.createElement("button");
   __prevButton.type = 'button';
-  __prevButton.innerText = '上一页';
+  __prevButton.innerText = 'Prev';
   __prevButton.addEventListener('click', () => {
     if (__currentPage > 1) {
       __currentPage--;
@@ -510,7 +492,7 @@ function ensurePagination() {
 
   __nextButton = document.createElement("button");
   __nextButton.type = 'button';
-  __nextButton.innerText = '下一页';
+  __nextButton.innerText = 'Next';
   __nextButton.addEventListener('click', () => {
     if (__currentPage < getTotalPages()) {
       __currentPage++;
@@ -519,12 +501,13 @@ function ensurePagination() {
   });
 
   container.append(__prevButton, __pageInfo, __nextButton);
-  __table.insertAdjacentElement('afterend', container);
+  table.insertAdjacentElement('afterend', container);
   __pagination = container;
 }
 
 function renderPage() {
-  if (!__table) {
+  const table = findTable();
+  if (!table) {
     return;
   }
   ensurePagination();
@@ -533,7 +516,7 @@ function renderPage() {
   const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   __currentPage = Math.min(Math.max(1, __currentPage), totalPages);
 
-  const tbody = __table.querySelector("tbody");
+  const tbody = table.querySelector("tbody");
   if (tbody) {
     tbody.remove();
   }
@@ -547,8 +530,8 @@ function renderPage() {
     tr_new.appendChild(createTdText(r.isPreRelease ? `${r.version}(pre)` : r.version));
     tr_new.appendChild(createTdText(r.codeEngine));
     tr_new.appendChild(createTdText(toLocaleDateTimeString(r.lastUpdatedList[0])));
-    const url = __extInfo
-      ? downloadUrl(__extInfo.publisher.publisherName, __extInfo.extensionName, r.version)
+    const url = __tableInfo
+      ? downloadUrl(__tableInfo.publisherName, __tableInfo.extensionName, r.version)
       : '';
     if (__platformFilter === FILTER_ALL) {
       tr_new.appendChild(createTdLinkDropdown(r.targetPlatforms, url));
@@ -557,10 +540,10 @@ function renderPage() {
       tr_new.appendChild(createTdLink(platforms, url));
     }
   }
-  __table.appendChild(tbody_new);
+  table.appendChild(tbody_new);
 
   if (__pageInfo) {
-    __pageInfo.innerText = `第 ${__currentPage} / ${totalPages} 页`;
+    __pageInfo.innerText = `${__currentPage} / ${totalPages}`;
   }
   if (__prevButton) {
     __prevButton.disabled = __currentPage <= 1;
@@ -570,117 +553,202 @@ function renderPage() {
   }
 }
 
-function updateTable(extInfo: ExtensionInfo) {
-  onPageLoaded(() => {
-    if (!__table) {
-      return;
-    }
-    __extInfo = extInfo;
-    __rows = reduceData(extInfo);
-    __currentPage = 1;
-
-    const th = __table.querySelector<HTMLTableCellElement>("thead > tr > th:nth-child(2)");
-    if (th) {
-      th.innerText = 'Code Engine';
-    }
-    const tr = __table.querySelector<HTMLTableRowElement>("thead > tr");
-    if (tr && !tr.querySelector('th[data-column="download"]')) {
-      const thTarget = document.createElement("th");
-      thTarget.className = 'version-history-container-column';
-      thTarget.dataset.column = 'download';
-      tr.appendChild(thTarget);
-    }
-
-    populateFilters();
-    renderPage();
-  });
+function saveTableData(extInfo: ExtensionInfo) {
+  __tableInfo = {
+    publisherName: extInfo.publisher.publisherName,
+    extensionName: extInfo.extensionName,
+  };
+  __rows = reduceData(extInfo);
+  try {
+    sessionStorage.setItem(STORAGE_KEY_ROWS, JSON.stringify(__rows));
+    sessionStorage.setItem(STORAGE_KEY_PUBLISHER_NAME, __tableInfo.publisherName);
+    sessionStorage.setItem(STORAGE_KEY_EXTENSION_NAME, __tableInfo.extensionName);
+  } catch (e) {
+    console.warn('sessionStorage save failed', e);
+  }
 }
 
-const tableObserver = new MutationObserver(() => {
+function loadTableData(): TableCache | null {
+  try {
+    const rawRows = sessionStorage.getItem(STORAGE_KEY_ROWS);
+    const publisherName = sessionStorage.getItem(STORAGE_KEY_PUBLISHER_NAME);
+    const extensionName = sessionStorage.getItem(STORAGE_KEY_EXTENSION_NAME);
+    if (!rawRows || publisherName === null || extensionName === null) {
+      return null;
+    }
+    const rows = JSON.parse(rawRows);
+    if (!Array.isArray(rows)) {
+      return null;
+    }
+    return { publisherName, extensionName, rows: rows as VersionRow[] };
+  } catch {
+    return null;
+  }
+}
+
+function prepareTableHeader() {
+  const table = findTable();
+  if (!table) {
+    return;
+  }
+  const th = table.querySelector<HTMLTableCellElement>("thead > tr > th:nth-child(2)");
+  if (th) {
+    th.innerText = 'Code Engine';
+  }
+  const tr = table.querySelector<HTMLTableRowElement>("thead > tr");
+  if (tr && !tr.querySelector('th[data-column="download"]')) {
+    const thTarget = document.createElement("th");
+    thTarget.className = 'version-history-container-column';
+    thTarget.dataset.column = 'download';
+    tr.appendChild(thTarget);
+  }
+}
+
+function refreshTable() {
+  if (!findTable()) {
+    return;
+  }
+
+  __currentPage = 1;
+  prepareTableHeader();
+  populateFilters();
   renderPage();
-});
+}
 
-// 页面默认请求带的 flags，命中后改写为仅拉取版本历史与属性
-const PAGE_DEFAULT_FLAGS = 2151;
 
-// proxy({
-//   onRequest(config: XhrRequestConfig, handler) {
-//     if (isMonitorItem(config)) {
-//       if (typeof config.body === 'string') {
-//         const body: RequestData = JSON.parse(config.body);
-//         if (body.flags === PAGE_DEFAULT_FLAGS) {
-//           toggleLoading(true);
-//           body.flags = Flag.ShowVersionHistory | Flag.ShowVersionProperties;
-//           config.body = JSON.stringify(body);
-//           tableObserver.disconnect();
-//         }
-//       } else {
-//         console.log('request body is not string');
-//       }
-//     }
-//     handler.next(config);
-//   },
-//   onResponse(response, handler) {
-//     if (isMonitorItem(response.config)) {
-//       if (typeof response.response === 'string') {
-//         const body: RequestData = JSON.parse(response.config.body);
-//         if (body.flags === (Flag.ShowVersionHistory | Flag.ShowVersionProperties)) {
-//           const data: ResponseData = JSON.parse(response.response);
-//           if (data.results[0].extensions[0]) {
-//             updateTable(data.results[0].extensions[0]);
-//             tableObserver.observe(__table!, { childList: true });
-//           }
-//           toggleLoading(false);
-//         }
-//       } else {
-//         console.log('response body is not string');
-//       }
-//     }
-//     handler.next(response);
-//   }
-// }, win);
+function applyCached(cached: TableCache) {
+  __tableInfo = {
+    publisherName: cached.publisherName,
+    extensionName: cached.extensionName,
+  };
+  __rows = cached.rows;
+}
+
+function matchesCachedExtension(itemName: string | null, cached: TableCache) {
+  if (!itemName) {
+    return false;
+  }
+  return itemName.toLowerCase() === `${cached.publisherName}.${cached.extensionName}`.toLowerCase();
+}
+
+function loadCache(criteria: RequestData["filters"][number]["criteria"]): boolean {
+  const cached = loadTableData();
+  if (!cached) {
+    return false;
+  }
+  const fullname = criteria.find(c => c.filterType === FilterType.Fullname);
+  if (!fullname || fullname.value !== `${cached.publisherName}.${cached.extensionName}`) {
+    return false;
+  }
+  applyCached(cached);
+  return true;
+}
+
+function handleResponseText(text: string) {
+  const data: ResponseData = JSON.parse(text);
+  const extInfo = data.results[0].extensions[0];
+  if (extInfo) {
+    saveTableData(extInfo);
+    refreshTable();
+  }
+}
 
 hook({
-  ontimeout(xhr, ev) {
-    console.log('timeout', xhr, ev);
+  onload(xhr) {
+    if (xhr.needModify && typeof xhr.response === 'string') {
+      handleResponseText(xhr.responseText);
+    }
     return false;
   },
-  onload(xhr, ev) {
-    console.log('load', xhr, ev);
+  open(args: string[], xhr) {
+    if (isMonitorItem(args)) {
+      xhr.needModify = true;
+      __isSendRequest = true;
+    }
     return false;
   },
-  open(args, xhr) {
-    console.log('open', args, xhr);
-    return false;
-  },
-  onloadstart(xhr, ev) {
-    console.log('loadstart', xhr, ev);
-    return false;
-  },
-  onloadend(xhr, ev) {
-    console.log('loadend', xhr, ev);
-    return false;
-  },
-  onerror(xhr, ev) {
-    console.log('error', xhr, ev);
-    return false;
-  },
-  onabort(xhr, ev) {
-    console.log('abort', xhr, ev);
-    return false;
+  send(args: string[], xhr) {
+    if (!xhr.needModify) {
+      return false;
+    }
+
+    console.log('[send]', xhr);
+
+    const body: RequestData = JSON.parse(args[0]);
+    if (loadCache(body.filters[0].criteria)) {
+      return true;
+    }
+
+    body.flags = Flag.ShowVersionHistory | Flag.ShowVersionProperties;
+    xhr.send(JSON.stringify(body));
+    return true;
   },
 }, win);
 
-// function handlePageLoad() {
-//   init();
-//   __pageLoaded = true;
-//   console.log('page loaded');
-//   flushPageLoadCallbacks();
-// }
+let __selectedTab = '';
 
-// if (__pageLoaded) {
-//   handlePageLoad();
-// } else {
-//   win.addEventListener('load', handlePageLoad, { once: true, capture: true });
-// }
+function bootstrap() {
+  const selectedTab = document.querySelector<HTMLButtonElement>("ul > button[aria-selected='true']")?.innerText;
+  if (!selectedTab || __selectedTab === selectedTab) {
+    return;
+  }
 
+  console.debug('tabDiv mutation');
+
+  __selectedTab = selectedTab;
+  if (selectedTab === 'Version History') {
+    if (__rows.length === 0) {
+      const itemName = new URLSearchParams(location.search).get('itemName');
+      const cached = loadTableData();
+      if (cached && matchesCachedExtension(itemName, cached)) {
+        applyCached(cached);
+      } else if (!__isSendRequest && itemName) {
+        const xhr = new win.XMLHttpRequest();
+        xhr.open('POST', '/_apis/public/gallery/extensionquery');
+        xhr.setRequestHeader('Content-Type', 'application/json');
+        xhr.setRequestHeader('Accept', 'application/json;api-version=7.2-preview.1');
+        const body: RequestData = {
+          filters: [
+            {
+              criteria: [
+                {
+                  filterType: FilterType.Fullname,
+                  value: itemName,
+                },
+              ],
+              direction: 2,
+              pageSize: 100,
+              pageNumber: 1,
+              sortBy: SortBy.Relevance,
+              sortOrder: SortOrder.Desc,
+            },
+          ],
+          flags: Flag.ShowVersionHistory | Flag.ShowVersionProperties,
+        };
+        // 赋值 onload 触发 ajax-hook 事件代理，由 hook.onload 统一处理响应
+        xhr.onload = () => { };
+        xhr.send(JSON.stringify(body));
+      }
+    }
+
+    if (__rows.length > 0) {
+      refreshTable();
+    }
+  }
+}
+
+const readyDetector = setInterval(() => {
+  const tabDiv = document.querySelector<HTMLDivElement>("div.ux-section-details-tabs");
+  if (!tabDiv) {
+    return;
+  }
+
+  console.debug('DOM ready');
+
+  new MutationObserver(debounce(bootstrap)).observe(tabDiv, { childList: true, subtree: true });
+
+  // 默认选中的就是 Version History 时不会产生 mutation，需主动执行一次
+  bootstrap();
+
+  clearInterval(readyDetector);
+}, 600);
