@@ -7,7 +7,7 @@
     "oxlint": "^1.98.0",
     "tsrs": "7.1.0-rc.4",
     "typescript": "^6.0.3",
-    "vite": "^8.4.3",
+    "vite": "^8.4.4",
     "vite-plugin-monkey": "^8.1.1"
   },
   "name": "vsix-extension",
