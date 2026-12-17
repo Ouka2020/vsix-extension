@@ -1,0 +1,22 @@
+{
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "ajax-hook": "^3.0.3",
+    "dayjs": "^1.11.23",
+    "oxfmt": "^0.83.0",
+    "oxlint": "^1.98.0",
+    "tsrs": "7.1.0-rc.4",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.3",
+    "vite-plugin-monkey": "^8.1.1"
+  },
+  "name": "vsix-extension",
+  "private": true,
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "dev": "vite",
+    "update-note": "node script/update.ts"
+  },
+  "type": "module",
+  "version": "1.0.0"
+}
