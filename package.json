@@ -1,0 +1,27 @@
+{
+  "devDependencies": {
+    "@semantic-release/changelog": "^8.0.0",
+    "@semantic-release/git": "^12.0.0",
+    "@types/node": "^26.6.12",
+    "ajax-hook": "^3.0.3",
+    "dayjs": "^1.11.23",
+    "es-toolkit": "^1.54.0",
+    "oxfmt": "^0.83.0",
+    "oxlint": "^1.98.0",
+    "semantic-release": "^26.0.3",
+    "strip-console": "^1.0.1",
+    "tsrs": "^7.1.0",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.4",
+    "vite-plugin-monkey": "^8.1.1"
+  },
+  "name": "vsix-extension",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json --noEmit && vite build",
+    "dev": "vite",
+    "update-note": "node script/update.ts"
+  },
+  "type": "module",
+  "version": "1.0.0"
+}
