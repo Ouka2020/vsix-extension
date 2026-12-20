@@ -39,7 +39,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json --noEmit && vite build",
     "dev": "vite",
-    "update-note": "node script/update.ts"
+    "release": "semantic-release"
   },
   "type": "module",
   "version": "1.0.1"
