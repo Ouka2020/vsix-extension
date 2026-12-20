@@ -2,34 +2,6 @@
 
 `vsix-extension` 是一个用户脚本（Userscript），用于增强 [VS Code Marketplace](https://marketplace.visualstudio.com/items) 扩展详情页中的 **Version History** 表格。
 
-## 安装
-
-### 1. 安装脚本管理器
-
-任选其一：
-
-- [Tampermonkey](https://www.tampermonkey.net/)
-- [Violentmonkey](https://violentmonkey.github.io/)
-
-### 2. 安装用户脚本
-
-**方式 A：从 Release 安装**
-
-1. 打开本仓库的 GitHub Releases 页面。
-2. 下载对应版本的 `vsix-extension.user.js`。
-3. 将文件拖入脚本管理器，或在脚本管理器中点击「安装新脚本」后粘贴内容并保存。
-
-**方式 B：本地构建安装**
-
-```bash
-pnpm install
-pnpm build
-```
-
-构建完成后，在脚本管理器中打开 `dist/vsix-extension.user.js` 并安装。
-
-> 脚本通过 `@require` 从 unpkg 加载 `ajax-hook`、`dayjs`、`es-toolkit`，首次运行需要能够访问 unpkg。
-
 ## 使用
 
 1. 安装脚本后，访问任意 VS Code Marketplace 扩展页面：

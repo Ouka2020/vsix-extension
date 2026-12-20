@@ -2,34 +2,6 @@
 
 `vsix-extension` is a userscript that enhances the **Version History** table on [VS Code Marketplace](https://marketplace.visualstudio.com/items) extension pages.
 
-## Installation
-
-### 1. Install a userscript manager
-
-Choose one:
-
-- [Tampermonkey](https://www.tampermonkey.net/)
-- [Violentmonkey](https://violentmonkey.github.io/)
-
-### 2. Install the userscript
-
-**Option A: Install from a Release**
-
-1. Open the GitHub Releases page of this repository.
-2. Download `vsix-extension.user.js` for the desired version.
-3. Drag the file into your userscript manager, or click "Create a new script" in the manager, paste the content and save.
-
-**Option B: Build locally**
-
-```bash
-pnpm install
-pnpm build
-```
-
-After building, open `dist/vsix-extension.user.js` in your userscript manager and install it.
-
-> The script loads `ajax-hook`, `dayjs` and `es-toolkit` from unpkg via `@require`, so unpkg must be reachable on first run.
-
 ## Usage
 
 1. After installing the script, open any VS Code Marketplace extension page:
