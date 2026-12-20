@@ -34,7 +34,8 @@
       "version": ">=26"
     }
   },
-  "name": "vsix-extension",
+  "name": "VSIX Version History Enhancer",
+  "description": "Enhance VS Code Marketplace extension version history: display Code Engine, pre-release markers, and target platform download links, with platform, Code Engine, and version type filtering and pagination.",
   "private": true,
   "scripts": {
     "build": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json --noEmit && vite build",

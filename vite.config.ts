@@ -21,8 +21,8 @@ export default defineConfig({
         'run-at': 'document-start',
         namespace: "Ouka2020",
         author: "Ouka2020",
-        name: "VSIX Version History Enhancer",
-        description: "Enhance VS Code Marketplace extension version history: display Code Engine, pre-release markers, and target platform download links, with platform, Code Engine, and version type filtering and pagination.",
+        name: { "zh-CN": "VSIX版本历史增强器" },
+        description: { "zh-CN": "增强VS Code市场扩展版本历史：显示Code Engine、预发布标记和目标平台下载链接，支持平台、Code Engine和版本类型筛选和分页" },
         tag: ["vscode", "marketplace", "version-history", "extension"],
         license: "MIT",
         match: [
@@ -30,6 +30,7 @@ export default defineConfig({
         ],
       },
       build: {
+        fileName: "vsix-extension.user.js",
         externalGlobals: [
           ['ajax-hook', cdn.unpkg('ah', 'dist/ajaxhook.min.js')],
           ['dayjs/esm', cdn.unpkg('dayjs', 'dayjs.min.js')],
