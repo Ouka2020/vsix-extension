@@ -15,6 +15,25 @@
     "vite": "^8.4.4",
     "vite-plugin-monkey": "^8.1.1"
   },
+  "devEngines": {
+    "packageManager": [
+      {
+        "name": "npm",
+        "onFail": "warn",
+        "version": ">=12"
+      },
+      {
+        "name": "pnpm",
+        "onFail": "warn",
+        "version": ">=12"
+      }
+    ],
+    "runtime": {
+      "name": "node",
+      "onFail": "warn",
+      "version": ">=26"
+    }
+  },
   "name": "vsix-extension",
   "private": true,
   "scripts": {
