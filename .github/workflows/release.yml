@@ -21,6 +21,10 @@ jobs:
         uses: pnpm/setup@v3
         with:
           cache: true
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build
+        run: pnpm build
       - name: Release
         run: pnpm run release
         env:
