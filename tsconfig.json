@@ -1,19 +1,11 @@
 {
-  "compilerOptions": {
-    "lib": [
-      "ES2015",
-      "DOM"
-    ],
-    "types": [
-      "vite/client",
-      "vite-plugin-monkey/global"
-    ],
-    "module": "preserve",
-    "moduleResolution": "bundler",
-    "strict": true,
-    "resolveJsonModule": true,
-    "isolatedModules": true,
-    "esModuleInterop": true,
-    "skipLibCheck": true
-  }
+  "files": [],
+  "references": [
+    {
+      "path": "./tsconfig.app.json"
+    },
+    {
+      "path": "./tsconfig.node.json"
+    }
+  ]
 }

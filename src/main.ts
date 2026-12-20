@@ -157,6 +157,7 @@ interface TableInfo {
 type TableCache = TableInfo & { rows: VersionRow[] };
 
 import { hook } from 'ajax-hook';
+import { debounce } from 'es-toolkit'
 import dayjs from 'dayjs/esm'
 import utc from 'dayjs/esm/plugin/utc'
 import timezone from 'dayjs/esm/plugin/timezone'
@@ -233,13 +234,13 @@ const STORAGE_KEY_PUBLISHER_NAME = 'vsix-version-history-table-publisher-name';
 const STORAGE_KEY_EXTENSION_NAME = 'vsix-version-history-table-extension-name';
 const win = unsafeWindow ?? window;
 
-function debounce<T extends (...args: any[]) => void>(fn: T, delay = 300) {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  return (...args: Parameters<T>) => {
-    clearTimeout(timer);
-    timer = setTimeout(() => fn(...args), delay);
-  };
-}
+// function debounce<T extends (...args: any[]) => void>(fn: T, delay = 300) {
+//   let timer: ReturnType<typeof setTimeout> | undefined;
+//   return (...args: Parameters<T>) => {
+//     clearTimeout(timer);
+//     timer = setTimeout(() => fn(...args), delay);
+//   };
+// }
 
 // function throttle<T extends (...args: any[]) => void>(fn: T, interval = 300) {
 //   let last = 0;
@@ -745,7 +746,7 @@ const readyDetector = setInterval(() => {
 
   console.debug('DOM ready');
 
-  new MutationObserver(debounce(bootstrap)).observe(tabDiv, { childList: true, subtree: true });
+  new MutationObserver(debounce(bootstrap, 300)).observe(tabDiv, { childList: true, subtree: true });
 
   // 默认选中的就是 Version History 时不会产生 mutation，需主动执行一次
   bootstrap();
