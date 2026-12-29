@@ -36,7 +36,7 @@ export default defineConfig({
           ['dayjs/esm', cdn.unpkg('dayjs', 'dayjs.min.js')],
           ['dayjs/esm/plugin/utc', cdn.unpkg('dayjs_plugin_utc', 'plugin/utc.js')],
           ['dayjs/esm/plugin/timezone', cdn.unpkg('dayjs_plugin_timezone', 'plugin/timezone.js')],
-          ['es-toolkit', cdn.unpkg('es-toolkit', 'es-toolkit.min.js')],
+          ['es-toolkit', cdn.unpkg('_', 'dist/browser.global.js')],
         ]
       }
     }),
