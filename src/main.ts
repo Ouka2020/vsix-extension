@@ -207,6 +207,11 @@ GM_addStyle(`
 .version-history-filters select {
   margin-left: 4px;
 }
+
+.version-history-loading {
+  text-align: center;
+  margin: 12px 0;
+}
 `)
 
 let __isSendRequest = false;
@@ -218,6 +223,7 @@ let __prevButton: HTMLButtonElement | null = null;
 let __nextButton: HTMLButtonElement | null = null;
 let __pageInfo: HTMLSpanElement | null = null;
 let __filters: HTMLDivElement | null = null;
+let __loading: HTMLDivElement | null = null;
 let __platformSelect: HTMLSelectElement | null = null;
 let __codeEngineSelect: HTMLSelectElement | null = null;
 let __releaseSelect: HTMLSelectElement | null = null;
@@ -255,6 +261,28 @@ const win = unsafeWindow ?? window;
 
 function findTable() {
   return document.querySelector<HTMLTableElement>("table.version-history-table");
+}
+
+function ensureLoading() {
+  const table = findTable();
+  if (!table || __loading?.isConnected) {
+    return;
+  }
+  const div = document.createElement('div');
+  div.className = 'version-history-loading element-hide';
+  div.innerText = 'Loading...';
+  table.insertAdjacentElement('beforebegin', div);
+  __loading = div;
+}
+
+function setTableLoading(show: boolean) {
+  const table = findTable();
+  if (!table) {
+    return;
+  }
+  ensureLoading();
+  __loading?.classList.toggle('element-hide', !show);
+  table.classList.toggle('element-hide', show);
 }
 
 function isMonitorItem(args: string[]): boolean {
@@ -652,6 +680,7 @@ function handleResponseText(text: string) {
     saveTableData(extInfo);
     refreshTable();
   }
+  setTableLoading(false);
 }
 
 hook({
@@ -681,6 +710,7 @@ hook({
     }
 
     body.flags = Flag.ShowVersionHistory | Flag.ShowVersionProperties;
+    setTableLoading(true);
     xhr.send(JSON.stringify(body));
     return true;
   },
@@ -728,6 +758,7 @@ function bootstrap() {
         };
         // 赋值 onload 触发 ajax-hook 事件代理，由 hook.onload 统一处理响应
         xhr.onload = () => { };
+        setTableLoading(true);
         xhr.send(JSON.stringify(body));
       }
     }
