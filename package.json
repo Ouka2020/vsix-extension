@@ -37,7 +37,7 @@
       "version": ">=26"
     }
   },
-  "name": "VSIX Version History Enhancer",
+  "name": "vsix-extension",
   "private": true,
   "scripts": {
     "build": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json --noEmit && vite build",
